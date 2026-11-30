@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#6d28d9">
+<title>Mon Carnet</title>
+<style>
+/* une colonne de téléphone : total dû, liste des clients, fiche client */
+:root{--bg:#ffffff;--card:#f8f5ff;--fg:#241a38;--mute:#625778;--line:#ddd2f3;--accent:#6d28d9;--on:#ffffff;--due:#a8321f;--ok:#1d7a45;color-scheme:light}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+main{max-width:480px;margin:auto;display:flex;flex-direction:column;gap:12px}
+h1,h2{margin:0;font-size:1.35rem;overflow-wrap:anywhere}h2{font-size:1.05rem}
+p{margin:0}.mute{color:var(--mute);font-size:.9rem}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.total{font-size:2rem;font-weight:700;color:var(--due);font-variant-numeric:tabular-nums}
+select,input,button,.btn,textarea{font:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);padding:10px 12px;background:var(--card);color:var(--fg);width:100%}
+button,.btn{cursor:pointer;font-weight:600;text-align:center;text-decoration:none;display:block}
+.main{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.client{display:flex;justify-content:space-between;gap:12px;text-align:left}
+.client span:first-child{min-width:0;overflow-wrap:anywhere}
+.amt{font-variant-numeric:tabular-nums;white-space:nowrap}.due{color:var(--due)}.ok{color:var(--ok)}
+ul{list-style:none;margin:0;padding:0}li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:8px 0}li span:first-child{min-width:0;overflow-wrap:anywhere}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.photo{width:96px;height:96px;object-fit:cover;border-radius:10px}.mini{width:40px;height:40px;object-fit:cover;border-radius:6px;margin-right:8px;vertical-align:middle}nav button{padding:8px 2px;font-size:.9rem}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.quick button{padding:8px 2px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--mute)}
+/* style tableau de bord */
+:root{--bg:#f7f6fb;--card:#ffffff;--line:#e8e5f2}
+main{padding-bottom:96px;gap:14px}
+h1{font-size:1.5rem;letter-spacing:-.02em;padding-block:4px}
+.box{border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(49,24,98,.06)}
+input,select,textarea{border-radius:12px;background:#fbfaff}
+button,.btn{border-radius:12px}
+.client{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(49,24,98,.05)}
+.box:has(>.total){background:linear-gradient(135deg,#6d28d9,#4c1d95);border:0;color:#fff}
+.box:has(>.total) .mute,.box:has(>.total) .total,.box:has(>.total) .due{color:#fff}
+.total{font-size:2.3rem;letter-spacing:-.02em}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;grid-template-columns:repeat(5,1fr);gap:2px;background:#fff;border-top:1px solid var(--line);padding:8px max(6px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+nav button{border:0;background:transparent;color:var(--mute);font-size:.78rem;padding:8px 0;min-width:0}
+nav button.main{background:#ede7fd;color:var(--accent)}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const KEY='mon-carnet-v1';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const blank=()=>({demo:false,shop:'',pin:'',rec:'',clients:[],moves:[],products:[],suppliers:[]});
+const demo=()=>({...blank(),demo:true,clients:[
+ {id:'a',name:'Awa (exemple)',phone:'',due:'',ops:[{t:'c',a:7500,n:'Riz et huile',d:today()},{t:'r',a:2500,n:'',d:today()}]},
+ {id:'b',name:'Koffi (exemple)',phone:'',due:'',ops:[{t:'c',a:3000,n:'Savon',d:today()}]}],
+ products:[{id:'s',name:'Savon (exemple)',buy:300,sell:400,qty:4,min:5}]});
+const int=n=>Number.isInteger(n)&&n>=0;
+const str=s=>typeof s==='string';
+function valid(x){return x&&Array.isArray(x.clients)&&Array.isArray(x.moves)&&Array.isArray(x.products)&&str(x.shop)&&str(x.pin)
+ &&x.clients.every(c=>c&&str(c.id)&&str(c.name)&&str(c.phone)&&str(c.due)&&Array.isArray(c.ops)&&c.ops.every(o=>o&&(o.t==='c'||o.t==='r')&&int(o.a)&&str(o.d)&&str(o.n)))
+ &&x.moves.every(m=>m&&str(m.id)&&['v','d','p'].includes(m.t)&&int(m.a)&&str(m.d)&&str(m.n))
+ &&x.products.every(p=>p&&str(p.id)&&str(p.name)&&[p.buy,p.sell,p.qty,p.min].every(int))}
+const opt=(v,f)=>v===undefined||f(v);
+const extra=x=>Array.isArray(x.suppliers)&&x.suppliers.every(f=>f&&str(f.id)&&str(f.name)&&str(f.phone)&&Array.isArray(f.ops)&&f.ops.every(o=>o&&int(o.total)&&int(o.paid)&&str(o.d)&&str(o.n)))
+ &&x.clients.every(c=>str(c.area)&&int(c.limit)&&str(c.photo)&&(!c.photo||c.photo.startsWith('data:image/'))&&c.ops.every(o=>opt(o.qty,int)&&opt(o.cost,int)&&opt(o.pid,str)));
+function upgrade(x){if(!x||!Array.isArray(x.clients))return null;const y={...blank(),...x};y.clients.forEach(c=>{c.due=c.due||'';c.phone=c.phone||'';c.area=c.area||'';c.limit=c.limit||0;c.photo=c.photo||''});return valid(y)&&extra(y)?y:null}
+let data,saved=true,tab='credits',current=null,msg='',armed='';
+try{data=upgrade(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+if(!data)data=upgrade(demo());
+let locked=!!data.pin,receipt=null;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data));saved=true}catch(e){saved=false}};
+const bal=c=>c.ops.reduce((s,o)=>s+(o.t==='c'?o.a:-o.a),0);
+const late=c=>bal(c)>0&&c.due&&c.due<today();
+const money=n=>n.toLocaleString('fr-FR')+' F';
+const date=d=>d.split('-').reverse().join('/');
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const field=(id,ph,extra={})=>el('input',{id,placeholder:ph,ariaLabel:ph,...extra});
+const num=(id,ph,v='')=>field(id,ph,{inputMode:'numeric',value:v});
+const read=i=>{const t=i.value.replace(/\s/g,'');return /^\d+$/.test(t)?Number(t):NaN};
+const box=(...k)=>el('div',{className:'box'},...k);
+const btn=(label,onclick,className='')=>el('button',{type:'button',onclick,className},label);
+const row=(...k)=>el('div',{className:'row'},...k);
+const title=t=>el('h2',{},t),note=t=>el('p',{className:'mute'},t);
+const say=m=>{msg=m;render()};
+const done=m=>{save();say(m)};
+/* deux touchers pour confirmer */
+const sure=(key,label,action)=>btn(armed===key?'Toucher encore pour confirmer':label,()=>{if(armed!==key){armed=key;render();return}armed='';action()},'due');
+const go=(t,id=null)=>{tab=t;current=id;msg='';receipt=null;armed='';render();scrollTo(0,0)};
+const quick=input=>el('div',{className:'quick'},...[500,1000,2000,5000].map(v=>btn(v.toLocaleString('fr-FR'),()=>{input.value=v})));
+const sign=()=>data.shop?'\n'+data.shop:'';
+function recap(c){const l=c.ops.slice(-10).map(o=>`${date(o.d)} : ${o.t==='c'?'crédit':'payé'} ${money(o.a)}${o.n?' ('+o.n+')':''}`);
+ return `Bonjour ${c.name}, voici votre compte.\n${l.join('\n')}\nReste à payer : ${money(bal(c))}.${c.due&&bal(c)>0?'\nDate prévue : '+date(c.due)+'.':''}\nMerci.${sign()}`}
+const reminder=c=>`Bonjour ${c.name}, petit rappel : il reste ${money(bal(c))} à payer${c.due?' (date prévue : '+date(c.due)+')':''}. Merci beaucoup.${sign()}`;
+function waNumber(p){let n=p.replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);if(n.length===10)n='225'+n;return n}
+function share(id,text,phone){
+ const area=el('textarea',{id,readOnly:true,rows:6,value:text,ariaLabel:'Message'});
+ return [area,el('a',{className:'btn main',target:'_blank',rel:'noopener',href:'https://wa.me/'+waNumber(phone)+'?text='+encodeURIComponent(text)},'Ouvrir dans WhatsApp'),
+  btn('Copier le texte',e=>{const b=e.target,fail=()=>{area.select();b.textContent='Texte sélectionné : copiez-le'};try{navigator.clipboard.writeText(text).then(()=>b.textContent='Copié',fail)}catch(x){fail()}})]}
+
+function render(){
+ const app=document.getElementById('app');app.textContent='';
+ if(!saved)app.append(el('p',{className:'due'},'Attention : la sauvegarde sur cet appareil a échoué.'));
+ if(locked){lock(app)}else{
+  app.append(el('h1',{},data.shop||'Mon Carnet'),el('nav',{},...[['credits','Crédits'],['argent','Argent'],['stock','Stock'],['achats','Achats'],['reglages','Réglages']].map(([k,l])=>btn(l,()=>go(k),tab===k?'main':''))));
+  if(data.demo)app.append(box(el('p',{},'Les données affichées sont des exemples.'),btn('Effacer les exemples et commencer',()=>{data={...blank(),shop:data.shop,pin:data.pin,rec:data.rec};receipt=null;current=null;done('Carnet vide, prêt.')})));
+  const c=data.clients.find(x=>x.id===current);
+  if(tab==='credits')c?detail(app,c):credits(app);else({argent,stock,achats,reglages})[tab](app);
+ }
+ if(msg)app.insertBefore(el('p',{role:'status',className:'box'},msg),app.children[locked?1:2]||null);
+}
+function lock(app){
+ const code=num('code','Code secret');code.type='password';
+ app.append(el('h1',{},'Mon Carnet'),el('form',{className:'box',onsubmit:e=>{e.preventDefault();if(code.value===data.pin){locked=false;say('')}else say('Code incorrect.')}},code,el('button',{className:'main'},'Ouvrir')),
+  ...recovery(),
+  sure('forgot','Code oublié : tout effacer',()=>{data=blank();locked=false;done('Carnet effacé. Vous pouvez restaurer une sauvegarde dans Réglages.')}));
+}
+function recovery(){
+ if(!recovering)return [btn('Code oublié ?',()=>{recovering=true;armed='';say(data.rec?'':'Aucun numéro de récupération n’a été enregistré.')})];
+ if(!data.rec)return [];
+ const tel=field('rtel','Votre numéro de téléphone',{type:'tel'}),code=num('rcode','Nouveau code (4 chiffres)');code.type='password';
+ return [box(title('Récupérer l’accès'),tel,code,btn('Changer mon code',()=>{if(sameDigits(tel.value)!==data.rec)return say('Ce numéro ne correspond pas.');if(!/^\d{4}$/.test(code.value))return say('Le nouveau code doit avoir 4 chiffres.');data.pin=code.value;locked=false;recovering=false;done('Nouveau code enregistré.')},'main'))];
+}
+function credits(app){
+ app.append(box(note('On me doit au total'),el('p',{className:'total'},money(data.clients.reduce((s,c)=>s+Math.max(bal(c),0),0))),note(data.clients.filter(late).length+' client(s) en retard')));
+ const name=field('name','Nom du client',{maxLength:60}),phone=field('phone','Numéro WhatsApp (facultatif)',{type:'tel'}),area=field('area','Quartier (facultatif)',{maxLength:60});
+ app.append(el('form',{className:'box',onsubmit:e=>{e.preventDefault();const n=name.value.trim();if(!n)return say('Écrivez le nom du client.');const id=uid();data.clients.push({id,name:n,phone:phone.value.trim(),area:area.value.trim(),limit:0,photo:'',due:'',ops:[]});current=id;msg='';save();render()}},title('Nouveau client'),name,phone,area,el('button',{className:'main'},'Ajouter le client')));
+ if(!data.clients.length)return app.append(note('Aucun client pour le moment.'));
+ const search=field('search','Chercher un client',{type:'search'}),list=el('div',{style:'display:flex;flex-direction:column;gap:8px'});
+ const fill=()=>{list.textContent='';[...data.clients].sort((a,b)=>(!!late(b))-(!!late(a))||bal(b)-bal(a)).filter(c=>(c.name+' '+c.area).toLowerCase().includes(search.value.toLowerCase())).forEach(c=>list.append(el('button',{className:'client',onclick:()=>go('credits',c.id)},el('span',{},...(c.photo?[el('img',{src:c.photo,alt:'',className:'mini'})]:[]),c.name+(c.area?' · '+c.area:'')+(late(c)?' · en retard':'')),el('span',{className:'amt '+(bal(c)>0?'due':'ok')},bal(c)>0?money(bal(c)):'Soldé'))))};
+ search.oninput=fill;fill();app.append(search,list);
+}
+function detail(app,c){
+ app.append(btn('← Tous les clients',()=>go('credits')),title(c.name),...(c.photo?[el('img',{src:c.photo,alt:'Photo de '+c.name,className:'photo'})]:[]),...(c.area?[note('Quartier : '+c.area)]:[]),box(note('Reste à payer'),el('p',{className:'total'},money(bal(c))),...(c.limit?[el('p',{className:bal(c)>c.limit?'due':'mute'},'Limite : '+money(c.limit)+(bal(c)>c.limit?' (dépassée)':''))]:[]),...(late(c)?[el('p',{className:'due'},'En retard depuis le '+date(c.due))]:[])));
+ const amount=num('amount','Montant en F CFA'),detailIn=field('detail','Détail (facultatif)',{maxLength:80});
+ const prod=productSelect('cprod','Sans produit du stock'),qty=num('cqty','Quantité','1');
+ const sync=()=>{const p=data.products.find(x=>x.id===prod.value);qty.hidden=!p;if(p&&read(qty)>0)amount.value=p.sell*read(qty)};prod.onchange=qty.oninput=sync;sync();
+ const add=t=>{const a=read(amount);if(!(a>0))return say('Écrivez un montant en chiffres, par exemple 1500.');if(t==='r'&&a>bal(c))return say('Le paiement dépasse ce que le client doit ('+money(bal(c))+').');
+  const o={t,a,n:detailIn.value.trim(),d:today()},p=t==='c'&&data.products.find(x=>x.id===prod.value);
+  if(p){const q=read(qty);if(!(q>0))return say('Écrivez la quantité.');if(q>p.qty)return say('Stock insuffisant : il reste '+p.qty+'.');Object.assign(o,{pid:p.id,pname:p.name,qty:q,cost:p.buy*q,n:o.n||q+' × '+p.name})}
+  const key='lim'+c.id+':'+a;
+  if(t==='c'&&c.limit&&bal(c)+a>c.limit&&armed!==key){armed=key;draft={c:c.id,prod:prod.value,amount:amount.value,qty:qty.value,n:detailIn.value};return say('Alerte : ce crédit dépasse la limite de '+money(c.limit)+'. Touchez encore « + Crédit » pour l’accorder quand même.')}
+  armed='';if(p)p.qty-=o.qty;c.ops.push(o);if(bal(c)<=0)c.due='';receipt=t==='r'?{c:c.id,i:c.ops.length-1}:null;done((t==='c'?'Crédit':'Paiement')+' de '+money(a)+' noté.')};
+ app.append(box(prod,qty,amount,quick(amount),detailIn,row(btn('+ Crédit',()=>add('c'),'main'),btn('Il a payé',()=>add('r')))));
+ /* le montant saisi et le produit choisi restent en place pendant l'alerte de limite */
+ if(draft&&draft.c===c.id){prod.value=draft.prod;sync();amount.value=draft.amount;qty.value=draft.qty;detailIn.value=draft.n}
+ draft=null;
+ if(receipt&&receipt.c===c.id&&c.ops[receipt.i])app.append(box(title('Reçu de paiement'),...share('recu',receiptText(c,receipt.i),c.phone)));
+ const due=el('input',{id:'due',type:'date',value:c.due});due.onchange=()=>{c.due=due.value;done('Date de paiement enregistrée.')};
+ app.append(box(el('label',{},'Date de paiement promise',due)));
+ app.append(box(title('Historique'),c.ops.length?el('ul',{},...[...c.ops].reverse().map(o=>el('li',{},el('span',{},date(o.d)+' · '+(o.t==='c'?'Crédit':'Paiement')+(o.n?' · '+o.n:''),...(o.t==='r'?[btn('Voir le reçu',()=>{receipt={c:c.id,i:c.ops.indexOf(o)};say('Le reçu est affiché plus haut.')})]:[])),el('span',{className:'amt '+(o.t==='c'?'due':'ok')},(o.t==='c'?'+ ':'− ')+money(o.a))))):note('Aucune opération.'),
+  ...(c.ops.length?[sure('undo','Annuler la dernière opération',()=>{const o=c.ops.pop(),p=data.products.find(x=>x.id===o.pid);if(p)p.qty+=o.qty;receipt=null;done('Opération annulée.')})]:[])));
+ if(bal(c)>0)app.append(box(title('Rappel poli'),...share('rappel',reminder(c),c.phone)));
+ if(c.ops.length)app.append(box(title('Récapitulatif du compte'),...share('recap',recap(c),c.phone)));
+ const n=field('edit-name','Nom',{value:c.name,maxLength:60}),p=field('edit-phone','Numéro WhatsApp',{value:c.phone,type:'tel'}),q=field('edit-area','Quartier',{value:c.area,maxLength:60}),lim=num('edit-limit','Aucune limite',c.limit||'');
+ const file=el('input',{id:'photo',type:'file',accept:'image/*'});file.onchange=()=>shrink(file.files[0],url=>{const old=c.photo;c.photo=url;save();if(!saved){c.photo=old;save();return say('Photo trop lourde pour la mémoire disponible.')}say('Photo enregistrée.')},()=>say('Impossible de lire cette photo.'));
+ app.append(box(title('Modifier le client'),n,p,q,el('label',{},'Limite de crédit (F)',lim),btn('Enregistrer',()=>{if(!n.value.trim())return say('Le nom est obligatoire.');const l=lim.value.trim()?read(lim):0;if(!int(l))return say('La limite doit être un nombre.');c.name=n.value.trim();c.phone=p.value.trim();c.area=q.value.trim();c.limit=l;done('Client modifié.')}),
+  el('label',{},'Photo (avec l’accord du client)',file),...(c.photo?[btn('Retirer la photo',()=>{c.photo='';done('Photo retirée.')})]:[])),
+  sure('delc','Supprimer ce client',()=>{data.clients=data.clients.filter(x=>x!==c);current=null;done('Client supprimé.')}));
+}
+const sales=keep=>[...data.moves.filter(m=>m.t==='v'),...data.clients.flatMap(c=>c.ops.filter(o=>o.t==='c'))].filter(x=>x.pid&&keep(x.d));
+function summary(label,keep){
+ const m=data.moves.filter(x=>keep(x.d)),sum=t=>m.filter(x=>x.t===t).reduce((s,x)=>s+x.a,0);
+ const paid=data.clients.flatMap(c=>c.ops).filter(o=>o.t==='r'&&keep(o.d)).reduce((s,o)=>s+o.a,0);
+ const sup=data.suppliers.flatMap(f=>f.ops).filter(o=>keep(o.d)).reduce((s,o)=>s+o.paid,0);
+ const margin=[...m.filter(x=>x.t==='v'),...data.clients.flatMap(c=>c.ops).filter(o=>o.t==='c'&&keep(o.d))].filter(x=>int(x.cost)).reduce((s,x)=>s+x.a-x.cost,0);
+ const line=(a,v)=>el('li',{},el('span',{},a),el('span',{className:'amt'},money(v)));
+ return box(title(label),el('ul',{},line('Ventes au comptant',sum('v')),line('Crédits remboursés',paid),line('Dépenses boutique',sum('d')),line('Payé aux fournisseurs',sup),line('Retraits personnels',sum('p')),line('Argent entré moins sorti',sum('v')+paid-sum('d')-sup-sum('p')),line('Marge sur produits vendus',margin)));
+}
+function best(label,keep){
+ const t=new Map();sales(keep).forEach(x=>{const p=data.products.find(p=>p.id===x.pid),name=p?p.name:x.pname||'Produit supprimé',v=t.get(x.pid)||{name,q:0};v.q+=x.qty;t.set(x.pid,v)});
+ const l=[...t.values()].sort((a,b)=>b.q-a.q).slice(0,5);
+ return box(title(label),l.length?el('ul',{},...l.map(v=>el('li',{},el('span',{},v.name),el('span',{className:'amt'},v.q+' vendu(s)')))):note('Aucune vente de produit du stock.'));
+}
+function argent(app){
+ const type=el('select',{id:'type',ariaLabel:'Type'},...[['v','Vente au comptant'],['d','Dépense de la boutique'],['p','Retrait personnel']].map(([value,t])=>el('option',{value},t)));
+ const prod=el('select',{id:'prod',ariaLabel:'Produit'},el('option',{value:''},'Sans produit du stock'),...data.products.map(p=>el('option',{value:p.id},p.name+' ('+p.qty+' en stock)')));
+ const qty=num('qty','Quantité vendue','1'),amount=num('money','Montant total en F CFA'),what=field('what','Détail (facultatif)',{maxLength:80});
+ const sync=()=>{prod.hidden=type.value!=='v';const p=type.value==='v'&&data.products.find(x=>x.id===prod.value);qty.hidden=!p;if(p&&read(qty)>0)amount.value=p.sell*read(qty)};
+ type.onchange=prod.onchange=qty.oninput=sync;sync();
+ app.append(box(title('Noter une opération'),type,prod,qty,amount,quick(amount),what,btn('Enregistrer',()=>{
+  const a=read(amount);if(!(a>0))return say('Écrivez un montant en chiffres.');
+  const m={id:uid(),t:type.value,a,n:what.value.trim(),d:today()},p=m.t==='v'&&data.products.find(x=>x.id===prod.value);
+  if(p){const q=read(qty);if(!(q>0))return say('Écrivez la quantité vendue.');if(q>p.qty)return say('Stock insuffisant : il reste '+p.qty+'.');p.qty-=q;Object.assign(m,{pid:p.id,pname:p.name,qty:q,cost:p.buy*q,n:m.n||q+' × '+p.name})}
+  data.moves.push(m);done('Opération de '+money(a)+' enregistrée.')},'main')));
+ const t=today(),mon=new Date();mon.setDate(mon.getDate()-(mon.getDay()+6)%7);const w=iso(mon);
+ app.append(summary("Aujourd'hui",d=>d===t),summary('Cette semaine (depuis lundi)',d=>d>=w&&d<=t),summary('Ce mois',d=>d.slice(0,7)===t.slice(0,7)),best('Plus vendus cette semaine',d=>d>=w&&d<=t),best('Plus vendus ce mois',d=>d.slice(0,7)===t.slice(0,7)),note('La marge compte les produits du stock vendus au comptant ou à crédit, même pas encore payés. Ce n’est pas le bénéfice complet. Notez les achats de marchandises dans « Achats », pas aussi en dépense.'));
+ const names={v:'Vente',d:'Dépense',p:'Retrait'};
+ if(data.moves.length)app.append(box(title('Dernières opérations'),el('ul',{},...data.moves.slice(-15).reverse().map(m=>el('li',{},el('span',{},date(m.d)+' · '+names[m.t]+(m.n?' · '+m.n:'')),el('span',{className:'amt'},money(m.a))))),
+  sure('undom','Annuler la dernière opération',()=>{const m=data.moves.pop(),p=data.products.find(x=>x.id===m.pid);if(p)p.qty+=m.qty;done('Opération annulée.')})));
+}
+function stock(app){
+ const low=data.products.filter(p=>p.qty<=p.min);
+ if(low.length)app.append(box(el('p',{className:'due'},'À racheter : '+low.map(p=>p.name+' ('+p.qty+')').join(', '))));
+ const form=p=>{const k=p?p.id:'new',n=field(k+'n','Nom du produit',{value:p?p.name:'',maxLength:60}),
+   f=[['buy','Prix d’achat (F)'],['sell','Prix de vente (F)'],['qty','Quantité en stock'],['min','Alerte à partir de']].map(([key,l])=>{const i=num(k+key,l,p?p[key]:'');return {key,i,wrap:el('label',{},l,i)}});
+  return [n,...f.map(x=>x.wrap),btn(p?'Enregistrer':'Ajouter le produit',()=>{const v={name:n.value.trim()};f.forEach(x=>v[x.key]=read(x.i));if(!v.name||![v.buy,v.sell,v.qty,v.min].every(int))return say('Remplissez le nom et les quatre nombres.');
+   if(p)Object.assign(p,v);else data.products.push({id:uid(),...v});current=null;done('Produit enregistré.')},'main')]};
+ const p=data.products.find(x=>x.id===current);
+ if(p)return app.append(btn('← Tous les produits',()=>go('stock')),box(title('Modifier le produit'),...form(p)),sure('delp','Supprimer ce produit',()=>{data.products=data.products.filter(x=>x!==p);current=null;done('Produit supprimé.')}));
+ data.products.forEach(p=>app.append(el('button',{className:'client',onclick:()=>go('stock',p.id)},el('span',{},p.name),el('span',{className:'amt '+(p.qty<=p.min?'due':'ok')},p.qty+' en stock'))));
+ app.append(box(title('Nouveau produit'),...form()));
+}
+function productSelect(id,none){return el('select',{id,ariaLabel:'Produit'},el('option',{value:''},none),...data.products.map(p=>el('option',{value:p.id},p.name+' ('+p.qty+' en stock)')))}
+const owed=f=>f.ops.reduce((s,o)=>s+o.total-o.paid,0);
+function achats(app){
+ const f=data.suppliers.find(x=>x.id===current);
+ if(!f){
+  app.append(box(note('Je dois aux fournisseurs'),el('p',{className:'total'},money(data.suppliers.reduce((s,f)=>s+owed(f),0)))));
+  data.suppliers.forEach(f=>app.append(el('button',{className:'client',onclick:()=>go('achats',f.id)},el('span',{},f.name),el('span',{className:'amt '+(owed(f)?'due':'ok')},owed(f)?money(owed(f)):'Soldé'))));
+  const n=field('sname','Nom du fournisseur',{maxLength:60}),p=field('sphone','Téléphone (facultatif)',{type:'tel'});
+  return app.append(box(title('Nouveau fournisseur'),n,p,btn('Ajouter le fournisseur',()=>{if(!n.value.trim())return say('Écrivez le nom.');const id=uid();data.suppliers.push({id,name:n.value.trim(),phone:p.value.trim(),ops:[]});current=id;done('Fournisseur ajouté.')},'main')));
+ }
+ app.append(btn('← Tous les fournisseurs',()=>go('achats')),title(f.name),...(f.phone?[note(f.phone)]:[]),box(note('Je lui dois'),el('p',{className:'total'},money(owed(f)))));
+ const prod=productSelect('sprod','Sans produit du stock'),qty=num('sqty','Quantité achetée'),total=num('stotal','Total de l’achat (F)'),paid=num('spaid','Payé maintenant (F), 0 si rien'),n=field('snote','Détail (facultatif)',{maxLength:80});
+ prod.onchange=()=>{qty.hidden=!prod.value};qty.hidden=true;
+ app.append(box(title('Nouvel achat'),prod,qty,total,paid,n,btn('Enregistrer l’achat',()=>{const t=read(total),v=read(paid);if(!(t>0)||!int(v)||v>t)return say('Écrivez le total, puis le montant payé (0 à total).');
+  const o={total:t,paid:v,n:n.value.trim(),d:today()},p=data.products.find(x=>x.id===prod.value);
+  if(p){const q=read(qty);if(!(q>0))return say('Écrivez la quantité achetée.');Object.assign(o,{pid:p.id,qty:q,before:p.buy,n:o.n||q+' × '+p.name});p.qty+=q;p.buy=Math.round(t/q)}
+  f.ops.push(o);done('Achat enregistré.'+(p?' Stock et prix d’achat mis à jour.':''))},'main')));
+ const pay=num('spay','Montant payé (F)');
+ if(owed(f))app.append(box(title('Payer ma dette'),pay,btn('Noter le paiement',()=>{const a=read(pay);if(!(a>0)||a>owed(f))return say('Écrivez un montant entre 1 et '+money(owed(f))+'.');f.ops.push({total:0,paid:a,n:'Paiement',d:today()});done('Paiement noté.')})));
+ if(f.ops.length)app.append(box(title('Historique'),el('ul',{},...[...f.ops].reverse().map(o=>el('li',{},el('span',{},date(o.d)+' · '+(o.n||'Achat')),el('span',{className:'amt'},o.total?money(o.total)+' (payé '+money(o.paid)+')':money(o.paid))))),
+  sure('undos','Annuler la dernière opération',()=>{const o=f.ops[f.ops.length-1],p=data.products.find(x=>x.id===o.pid);if(p){if(p.qty<o.qty)return say('Impossible : une partie de ce stock est déjà vendue.');p.qty-=o.qty;p.buy=o.before}f.ops.pop();done('Opération annulée.')})));
+ app.append(sure('dels','Supprimer ce fournisseur',()=>{if(owed(f)||f.ops.length)return say('Ce fournisseur a un historique : il est conservé pour garder vos comptes justes.');data.suppliers=data.suppliers.filter(x=>x!==f);current=null;done('Fournisseur supprimé.')}));
+}
+function receiptText(c,i){const o=c.ops[i],rest=bal({ops:c.ops.slice(0,i+1)});
+ return `REÇU${data.shop?' - '+data.shop:''}\nDate : ${date(o.d)}\nClient : ${c.name}\nMontant reçu : ${money(o.a)}\nReste à payer : ${money(rest)}\nMerci.`}
+function shrink(file,ok,bad){if(!file)return;const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{const k=Math.min(1,200/Math.max(img.width,img.height)),cv=el('canvas',{width:Math.round(img.width*k),height:Math.round(img.height*k)});cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);ok(cv.toDataURL('image/jpeg',.7))};
+ img.onerror=()=>{URL.revokeObjectURL(url);bad()};img.src=url}
+let draft=null,recovering=false;
+const sameDigits=p=>{let n=String(p).replace(/\D/g,'');if(n.startsWith('00'))n=n.slice(2);if(n.length===13&&n.startsWith('225'))n=n.slice(3);return n};
+function reglages(app){
+ if(window.cloudBox)app.append(window.cloudBox());
+ const shop=field('shop','Nom de la boutique',{value:data.shop,maxLength:40});
+ app.append(box(title('Boutique'),shop,btn('Enregistrer le nom',()=>{data.shop=shop.value.trim();done('Nom enregistré.')})));
+ const pin=num('pin','Nouveau code (4 chiffres)');pin.type='password';
+ const tel=field('rec','Numéro de téléphone de récupération',{type:'tel',value:data.rec});
+ app.append(box(title('Code secret'),note('Il arrête les curieux, ce n’est pas une protection forte. Toute personne qui connaît votre numéro de récupération peut changer le code.'),tel,pin,btn('Activer le code',()=>{if(!/^\d{4}$/.test(pin.value))return say('Le code doit avoir 4 chiffres.');const n=sameDigits(tel.value);if(n.length<8)return say('Écrivez votre numéro de téléphone de récupération.');data.rec=n;data.pin=pin.value;done('Code activé. Il sera demandé à la prochaine ouverture.')}),...(data.pin?[btn('Retirer le code',()=>{data.pin='';data.rec='';done('Code retiré.')})]:[])));
+ app.append(box(title('Sauvegarder'),note('Les photos ne sont pas incluses. Copiez ce texte et envoyez-le à votre propre numéro WhatsApp. Refaites-le après chaque journée. Un grand carnet peut dépasser la taille d’un seul lien : utilisez alors « Copier le texte ».'),...share('backup',JSON.stringify({...data,pin:'',rec:'',clients:data.clients.map(c=>({...c,photo:''}))}),'')));
+ const back=el('textarea',{id:'restore',rows:4,placeholder:'Collez ici le texte sauvegardé',ariaLabel:'Sauvegarde à restaurer'});
+ app.append(box(title('Restaurer'),note('Remplace toutes les données actuelles.'),back,sure2(back)));
+}
+/* garde le texte collé entre les deux touchers */
+function sure2(area){let ready=null;const b=btn('Restaurer',e=>{
+ if(!ready){let x=null;try{x=upgrade(JSON.parse(area.value))}catch(z){}if(!x){e.target.textContent='Texte invalide : copiez la sauvegarde entière';return}ready=x;e.target.textContent='Toucher encore pour remplacer mes données';return}
+ ready.clients.forEach(c=>{const old=data.clients.find(x=>x.id===c.id);if(old&&!c.photo)c.photo=old.photo});data={...ready,pin:data.pin,rec:data.rec};receipt=null;current=null;done('Sauvegarde restaurée.')},'due');area.oninput=()=>{ready=null;b.textContent='Restaurer'};return b}
+render();
+</script>
+<script>
+const SB='https://qlxqigbqosaycaczsqgw.supabase.co',SBKEY='sb_publishable_HGkJRoEtWLvtZNmvsqy8UQ_SjtsMe9a',SKEY='mon-carnet-session';
+let session=null,recoveryToken='',busy=false;
+try{session=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
+const keepSession=s=>{session=s&&s.access_token?{access:s.access_token,refresh:s.refresh_token,email:s.user.email,id:s.user.id,until:Date.now()+(s.expires_in-60)*1000}:null;try{session?localStorage.setItem(SKEY,JSON.stringify(session)):localStorage.removeItem(SKEY)}catch(e){}};
+async function api(path,{method='GET',body,token,prefer}={}){
+ let res;
+ try{res=await fetch(SB+path,{method,headers:{apikey:SBKEY,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(prefer?{Prefer:prefer}:{})},body:body&&JSON.stringify(body)})}
+ catch(e){throw new Error('Pas de connexion internet ou serveur injoignable.')}
+ const text=await res.text();let json=null;try{json=text?JSON.parse(text):null}catch(e){}
+ if(!res.ok){const m=(json&&(json.msg||json.message||json.error_description))||'';
+  const fr={'Invalid login credentials':'E-mail ou mot de passe incorrect.','Email not confirmed':'Confirmez d’abord votre e-mail.','User already registered':'Un compte existe déjà avec cet e-mail.','Email address not authorized':'Le serveur n’a pas encore le droit d’envoyer un e-mail à cette adresse.'};
+  throw new Error(fr[m]||(res.status===429?'Trop d’essais. Réessayez plus tard.':'Erreur du serveur : '+(m||res.status)))}
+ return json;
+}
+async function token(){
+ if(!session)throw new Error('Connectez-vous d’abord.');
+ if(Date.now()>session.until){const s=await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:session.refresh}});keepSession(s)}
+ return session.access;
+}
+async function run(task){if(busy)return;busy=true;try{await task()}catch(e){say(e.message)}finally{busy=false}}
+const back=()=>encodeURIComponent(location.origin+location.pathname);
+window.cloudBox=function(){
+ if(recoveryToken){const pw=field('newpw','Nouveau mot de passe (8 caractères au moins)',{type:'password'});
+  return box(title('Nouveau mot de passe'),pw,btn('Enregistrer',()=>run(async()=>{if(pw.value.length<8)return say('Au moins 8 caractères.');await api('/auth/v1/user',{method:'PUT',token:recoveryToken,body:{password:pw.value}});recoveryToken='';say('Mot de passe changé. Connectez-vous.')}),'main'))}
+ if(!session){
+  const mail=field('email','Adresse e-mail',{type:'email',autocomplete:'email'}),pw=field('password','Mot de passe (8 caractères au moins)',{type:'password'});
+  const check=()=>{if(!/^\S+@\S+\.\S+$/.test(mail.value.trim())){say('Écrivez une adresse e-mail valide.');return false}if(pw.value.length<8){say('Le mot de passe doit avoir au moins 8 caractères.');return false}return true};
+  const creds=()=>({email:mail.value.trim(),password:pw.value});
+  return box(title('Compte en ligne'),note('Facultatif : le carnet marche aussi sans compte.'),mail,pw,
+   btn('Se connecter',()=>{const c=creds();if(check())run(async()=>{keepSession(await api('/auth/v1/token?grant_type=password',{method:'POST',body:c}));say('Connecté.')})},'main'),
+   btn('Créer un compte',()=>{const c=creds();if(check())run(async()=>{const s=await api('/auth/v1/signup?redirect_to='+back(),{method:'POST',body:c});if(s.access_token){keepSession(s);say('Compte créé.')}else say('Vérifiez votre boîte e-mail pour confirmer le compte.')})}),
+   btn('Mot de passe oublié',()=>{const email=mail.value.trim();if(!email)return say('Écrivez d’abord votre e-mail.');run(async()=>{await api('/auth/v1/recover?redirect_to='+back(),{method:'POST',body:{email}});say('Si un compte existe, un e-mail vient d’être envoyé.')})}));
+ }
+ return box(title('Compte en ligne'),note('Connecté : '+session.email),note('La sauvegarde n’est pas automatique. Les photos et le code secret ne sont pas envoyés.'),
+  sure('up','Envoyer mon carnet en ligne',()=>run(async()=>{if(data.demo)return say('Effacez d’abord les exemples.');const t=await token();
+   await api('/rest/v1/carnets?on_conflict=user_id',{method:'POST',token:t,prefer:'resolution=merge-duplicates,return=minimal',body:{user_id:session.id,data:{...data,pin:'',rec:'',clients:data.clients.map(c=>({...c,photo:''}))},updated_at:new Date().toISOString()}});say('Carnet sauvegardé en ligne.')})),
+  sure('down','Récupérer mon carnet en ligne',()=>run(async()=>{const rows=await api('/rest/v1/carnets?select=data&user_id=eq.'+session.id,{token:await token()});
+   if(!rows.length)return say('Aucun carnet en ligne pour ce compte.');const x=upgrade(rows[0].data);if(!x)return say('Le carnet en ligne est illisible.');
+   x.clients.forEach(c=>{const old=data.clients.find(o=>o.id===c.id);if(old)c.photo=old.photo});data={...x,pin:data.pin,rec:data.rec};current=null;receipt=null;done('Carnet récupéré.')})),
+  btn('Se déconnecter',()=>{keepSession(null);say('Déconnecté. Le carnet reste sur ce téléphone.')}));
+};
+(()=>{const h=new URLSearchParams(location.hash.slice(1));
+ if(h.get('type')==='recovery'&&h.get('access_token')){recoveryToken=h.get('access_token');tab='reglages'}
+ if(location.hash){history.replaceState(null,'',location.pathname)}
+ render()})();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');navigator.storage&&navigator.storage.persist&&navigator.storage.persist();</script>
+</body>
+</html>
