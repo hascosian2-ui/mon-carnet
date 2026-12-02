@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#6d28d9">
+<meta name="theme-color" content="#111111">
 <title>Mon Carnet</title>
 <style>
 /* une colonne de téléphone : total dû, liste des clients, fiche client */
-:root{--bg:#ffffff;--card:#f8f5ff;--fg:#241a38;--mute:#625778;--line:#ddd2f3;--accent:#6d28d9;--on:#ffffff;--due:#a8321f;--ok:#1d7a45;color-scheme:light}
+:root{--bg:#ffffff;--card:#ffffff;--fg:#111111;--mute:#55554f;--line:#deded8;--accent:#111111;--on:#ffffff;--due:#b3261e;--ok:#1d7a45;color-scheme:light}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
 main{max-width:480px;margin:auto;display:flex;flex-direction:column;gap:12px}
@@ -30,20 +30,30 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.photo{width:96px;h
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.quick button{padding:8px 2px}
 label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--mute)}
 /* style tableau de bord */
-:root{--bg:#f7f6fb;--card:#ffffff;--line:#e8e5f2}
+:root{--bg:#f5f5f2;--card:#ffffff;--line:#e3e3dd}
 main{padding-bottom:96px;gap:14px}
 h1{font-size:1.5rem;letter-spacing:-.02em;padding-block:4px}
-.box{border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(49,24,98,.06)}
-input,select,textarea{border-radius:12px;background:#fbfaff}
+.box{border-radius:18px;padding:18px;box-shadow:0 4px 18px rgba(0,0,0,.06)}
+input,select,textarea{border-radius:12px;background:#fafaf8}
 button,.btn{border-radius:12px}
-.client{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(49,24,98,.05)}
-.box:has(>.total){background:linear-gradient(135deg,#6d28d9,#4c1d95);border:0;color:#fff}
+.client{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.box:has(>.total){background:#111;border:0;color:#fff}
 .box:has(>.total) .mute,.box:has(>.total) .total,.box:has(>.total) .due{color:#fff}
 .total{font-size:2.3rem;letter-spacing:-.02em}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:5;grid-template-columns:repeat(5,1fr);gap:2px;background:#fff;border-top:1px solid var(--line);padding:8px max(6px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;grid-template-columns:repeat(4,1fr);gap:2px;background:#fff;border-top:1px solid var(--line);padding:8px max(6px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
 nav button{border:0;background:transparent;color:var(--mute);font-size:.78rem;padding:8px 0;min-width:0}
-nav button.main{background:#ede7fd;color:var(--accent)}
+nav button.main{background:#c6f432;color:#111}
 summary{padding:12px 0;font-weight:600;cursor:pointer}details .box{margin-bottom:12px}
+/* noir, blanc et vert citron */
+:root{--lime:#c6f432;--lime-fonce:#3f5200;--lime-clair:#f3fcc9}
+.box:has(>.total) .total{color:var(--lime)}
+nav{border-top:3px solid var(--lime)}
+nav button.main{background:var(--lime);color:#111;box-shadow:none}
+.quick button{border-color:var(--lime);color:#111;background:var(--lime)}
+#news{background:var(--lime-clair);border-color:var(--lime);color:#2b3a00}
+h1{border-bottom:4px solid var(--lime);width:fit-content;padding-bottom:2px}
+summary{color:var(--lime-fonce)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px}.head button{width:auto;min-height:40px;padding:6px 14px;font-size:.9rem}
 </style>
 <style>body{margin:0}[hidden]{display:none!important}</style>
 </head>
@@ -72,7 +82,7 @@ function upgrade(x){if(!x||!Array.isArray(x.clients))return null;const y={...bla
 let data,saved=true,tab='credits',current=null,msg='',armed='';
 try{data=upgrade(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
 if(!data)data=upgrade(demo());
-let locked=!!data.pin,receipt=null;
+data.pin='';data.rec='';let locked=false,receipt=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data));saved=true}catch(e){saved=false}window.onSaved&&window.onSaved()};
 const bal=c=>c.ops.reduce((s,o)=>s+(o.t==='c'?o.a:-o.a),0);
 const late=c=>bal(c)>0&&c.due&&c.due<today();
@@ -106,7 +116,7 @@ function render(){
  const app=document.getElementById('app');app.textContent='';
  if(!saved)app.append(el('p',{className:'due'},'Attention : la sauvegarde sur cet appareil a échoué.'));
  if(window.gate&&window.gate(app)){}else if(locked){lock(app)}else{
-  app.append(el('h1',{},data.shop||'Mon Carnet'),el('nav',{},...[['credits','Crédits'],['argent','Argent'],['stock','Stock'],['achats','Achats'],['reglages','Réglages']].map(([k,l])=>btn(l,()=>go(k),tab===k?'main':''))));
+  app.append(el('div',{className:'head'},el('h1',{},data.shop||'Mon Carnet'),btn('Mon compte',()=>go('reglages'),tab==='reglages'?'main':'')),el('nav',{},...[['credits','Crédits'],['argent','Argent'],['stock','Stock'],['achats','Achats']].map(([k,l])=>btn(l,()=>go(k),tab===k?'main':''))));
   if(data.demo)app.append(box(el('p',{},'Les données affichées sont des exemples.'),btn('Effacer les exemples et commencer',()=>{data={...blank(),shop:data.shop,pin:data.pin,rec:data.rec};receipt=null;current=null;done('Carnet vide, prêt.')})));
   const c=data.clients.find(x=>x.id===current);
   if(tab==='credits')c?detail(app,c):credits(app);else({argent,stock,achats,reglages})[tab](app);
@@ -240,13 +250,6 @@ function reglages(app){
  if(window.cloudBox)app.append(window.cloudBox());
  const shop=field('shop','Nom de la boutique',{value:data.shop,maxLength:40});
  app.append(box(title('Boutique'),shop,btn('Enregistrer le nom',()=>{data.shop=shop.value.trim();done('Nom enregistré.')})));
- const pin=num('pin','Nouveau code (4 chiffres)');pin.type='password';
- const tel=field('rec','Numéro de téléphone de récupération',{type:'tel',value:data.rec});
- app.append(box(title('Code secret'),note('Il arrête les curieux, ce n’est pas une protection forte. Toute personne qui connaît votre numéro de récupération peut changer le code.'),tel,pin,btn('Activer le code',()=>{if(!/^\d{4}$/.test(pin.value))return say('Le code doit avoir 4 chiffres.');const n=sameDigits(tel.value);if(n.length<8)return say('Écrivez votre numéro de téléphone de récupération.');data.rec=n;data.pin=pin.value;done('Code activé. Il sera demandé à la prochaine ouverture.')}),...(data.pin?[btn('Retirer le code',()=>{data.pin='';data.rec='';done('Code retiré.')})]:[])));
- const manual=el('details',{},el('summary',{},'Sauvegarde manuelle (sans compte)'));app.append(manual);
- manual.append(box(title('Sauvegarder'),note('Les photos ne sont pas incluses. Copiez ce texte et envoyez-le à votre propre numéro WhatsApp. Refaites-le après chaque journée. Un grand carnet peut dépasser la taille d’un seul lien : utilisez alors « Copier le texte ».'),...share('backup',JSON.stringify({...data,pin:'',rec:'',clients:data.clients.map(c=>({...c,photo:''}))}),'')));
- const back=el('textarea',{id:'restore',rows:4,placeholder:'Collez ici le texte sauvegardé',ariaLabel:'Sauvegarde à restaurer'});
- manual.append(box(title('Restaurer'),note('Remplace toutes les données actuelles.'),back,sure2(back)));
 }
 /* garde le texte collé entre les deux touchers */
 function sure2(area){let ready=null;const b=btn('Restaurer',e=>{
@@ -276,11 +279,11 @@ async function token(){
 }
 async function run(task){if(busy)return;busy=true;try{await task()}catch(e){say(e.message)}finally{busy=false}}
 const back=()=>encodeURIComponent(location.origin+location.pathname);
-const form={mode:'login',name:'',phone:'',email:''};
+const form={mode:(()=>{try{return localStorage.getItem('mon-carnet-compte')?'login':'signup'}catch(e){return 'signup'}})(),name:'',phone:'',email:''};
 let info='';
 const empty=d=>d.demo||![d.clients,d.moves,d.products,d.suppliers].some(l=>l.length);
 const okPhone=p=>p.replace(/\D/g,'').length>=8;
-function enter(s){keepSession(s);choice=false;problem='';if(data.demo){data=blank();save()}tab='credits';current=null;msg='';render();sync(true)}
+function enter(s){try{localStorage.setItem('mon-carnet-compte','1')}catch(e){}keepSession(s);choice=false;problem='';if(data.demo){data=blank();save()}tab='credits';current=null;msg='';render();sync(true)}
 const keepField=(id,ph,key,extra={})=>{const i=field(id,ph,{value:form[key],...extra});i.oninput=()=>{form[key]=i.value};return i};
 window.gate=function(app){
  if(session&&!recoveryToken)return false;
